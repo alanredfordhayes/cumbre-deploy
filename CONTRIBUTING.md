@@ -8,7 +8,7 @@ We have a few guidelines to follow when contributing to this project:
 
 - [Commit Convention](#commit-convention)
 - [Setup](#setup)
-- [Development](#development)
+- [Requirements](#requirements)
 - [Build](#build)
 - [Pull Request](#pull-request)
 - [Important Considerations](#important-considerations-for-pull-requests)
@@ -51,33 +51,28 @@ feat: add new feature
 
 ## Setup
 
-Before you start, please make the clone based on the `canary` branch, since the `main` branch is the source of truth and should always reflect the latest stable release, also the PRs will be merged to the `canary` branch.
+Base your work on `canary` and open pull requests against it. The [release workflow](.github/workflows/dokploy.yml) publishes stable releases from `main`.
 
 We use Node v24.22.1 and recommend this specific version. If you have nvm installed, you can run `nvm install 24.22.1 && nvm use` in the root directory.
 
 ```bash
-git clone https://github.com/dokploy/dokploy.git
+git clone --branch canary https://github.com/dokploy/dokploy.git
 cd dokploy
-pnpm install
-cp apps/dokploy/.env.example apps/dokploy/.env
+pnpm install --frozen-lockfile
+cp -n apps/dokploy/.env.example apps/dokploy/.env
 ```
 
 ## Requirements
 
-- [Docker](/GUIDES.md#docker)
+- A running [Docker daemon](GUIDES.md#docker) on a disposable host with Swarm-manager access. See the [local setup checklist](docs/deployment/setup-and-release.md#local-development) before running host-mutating commands.
 
 ### Setup
 
-Run the command that will spin up all the required services and files.
-
-```bash
-pnpm run dokploy:setup
-```
-
-Run this script
+Switch the shared server package to source exports before running setup. Setup configures Docker Swarm, Traefik, and PostgreSQL, then invokes migrations. Check the setup and migration logs for errors before starting the app.
 
 ```bash
 pnpm run server:script
+pnpm run dokploy:setup
 ```
 
 Now run the development server.
@@ -99,24 +94,13 @@ pnpm run dokploy:build
 
 ## Docker
 
-To build the docker image first run commands to copy .env files
+Build the self-hosted image from a clean repository root:
 
 ```bash
-cp apps/dokploy/.env.production.example .env.production
-cp apps/dokploy/.env.production.example apps/dokploy/.env.production
+docker build -f Dockerfile .
 ```
 
-then run build command
-
-```bash
-pnpm run docker:build
-```
-
-To push the docker image
-
-```bash
-pnpm run docker:push
-```
+Do not copy or leave secret-bearing `.env` variants in the Docker build context. Build exclusions do not cover every local env filename. Inject secrets at runtime. See the [deployment guide](docs/deployment/setup-and-release.md) for release artifacts and verification.
 
 ## Password Reset
 
@@ -169,7 +153,7 @@ curl -sSL "https://github.com/buildpacks/pack/releases/download/v0.39.1/pack-v0.
 
 ## Pull Request
 
-- The `canary` branch is the source of truth and should always reflect the latest stable release.
+- Target `canary` for pull requests. Use published releases from `main` for stable deployments.
 - Create a new branch for each feature or bug fix.
 - Make sure to add tests for your changes.
 - Make sure to update the documentation for any changes Go to the [docs.dokploy.com](https://docs.dokploy.com) website to see the changes.

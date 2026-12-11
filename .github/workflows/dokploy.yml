@@ -13,6 +13,11 @@ permissions:
 
 jobs:
   docker-amd:
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      source_sha: ${{ steps.identity.outputs.source_sha }}
+      source_run_id: ${{ steps.identity.outputs.source_run_id }}
+      source_run_attempt: ${{ steps.identity.outputs.source_run_attempt }}
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -29,12 +34,11 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Set tag and version
+      - name: Set architecture tag
         id: meta
         run: |
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             TAG="latest"
-            VERSION=$(node -p "require('./apps/dokploy/package.json').version")
           elif [ "$GITHUB_REF" = "refs/heads/canary" ]; then
             TAG="canary"
           else
@@ -42,19 +46,34 @@ jobs:
           fi
           echo "tags=${IMAGE_NAME}:${TAG}-amd64" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare env file
-        run: |
-          cp apps/dokploy/.env.production.example .env.production
-          cp apps/dokploy/.env.production.example apps/dokploy/.env.production
-
       - name: Build and push
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+      - name: Record build source identity
+        id: identity
+        run: |
+          CHECKOUT_SHA=$(git rev-parse HEAD)
+          if [[ "$CHECKOUT_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Checked-out SHA does not match GITHUB_SHA" >&2
+            exit 1
+          fi
+          {
+            echo "source_sha=$CHECKOUT_SHA"
+            echo "source_run_id=$GITHUB_RUN_ID"
+            echo "source_run_attempt=$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+        shell: bash
   docker-arm:
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      source_sha: ${{ steps.identity.outputs.source_sha }}
+      source_run_id: ${{ steps.identity.outputs.source_run_id }}
+      source_run_attempt: ${{ steps.identity.outputs.source_run_attempt }}
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout
@@ -71,13 +90,11 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Set tag and version
+      - name: Set architecture tag
         id: meta
         run: |
-          VERSION=$(node -p "require('./apps/dokploy/package.json').version")
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             TAG="latest"
-            VERSION=$(node -p "require('./apps/dokploy/package.json').version")
           elif [ "$GITHUB_REF" = "refs/heads/canary" ]; then
             TAG="canary"
           else
@@ -85,20 +102,31 @@ jobs:
           fi
           echo "tags=${IMAGE_NAME}:${TAG}-arm64" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare env file
-        run: |
-          cp apps/dokploy/.env.production.example .env.production
-          cp apps/dokploy/.env.production.example apps/dokploy/.env.production
-
       - name: Build and push
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+      - name: Record build source identity
+        id: identity
+        run: |
+          CHECKOUT_SHA=$(git rev-parse HEAD)
+          if [[ "$CHECKOUT_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Checked-out SHA does not match GITHUB_SHA" >&2
+            exit 1
+          fi
+          {
+            echo "source_sha=$CHECKOUT_SHA"
+            echo "source_run_id=$GITHUB_RUN_ID"
+            echo "source_run_attempt=$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+        shell: bash
 
   combine-manifests:
+
     needs: [docker-amd, docker-arm]
     runs-on: ubuntu-latest
     steps:
@@ -115,33 +143,61 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Create and push manifests
+      - name: Validate source identities and create release index
+        env:
+          DIGEST_AMD: ${{ needs.docker-amd.outputs.digest }}
+          DIGEST_ARM: ${{ needs.docker-arm.outputs.digest }}
+          SOURCE_SHA_AMD: ${{ needs.docker-amd.outputs.source_sha }}
+          SOURCE_SHA_ARM: ${{ needs.docker-arm.outputs.source_sha }}
+          SOURCE_RUN_ID_AMD: ${{ needs.docker-amd.outputs.source_run_id }}
+          SOURCE_RUN_ID_ARM: ${{ needs.docker-arm.outputs.source_run_id }}
+          SOURCE_RUN_ATTEMPT_AMD: ${{ needs.docker-amd.outputs.source_run_attempt }}
+          SOURCE_RUN_ATTEMPT_ARM: ${{ needs.docker-arm.outputs.source_run_attempt }}
         run: |
+          fail() { echo "Invalid release-index producer identity: $*" >&2; exit 1; }
+
+          [[ "$DIGEST_AMD" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "invalid amd digest"
+          [[ "$DIGEST_ARM" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "invalid arm digest"
+          [[ "$SOURCE_SHA_AMD" =~ ^[a-f0-9]{40}$ ]] || fail "invalid amd source SHA"
+          [[ "$SOURCE_SHA_ARM" =~ ^[a-f0-9]{40}$ ]] || fail "invalid arm source SHA"
+          [[ "$SOURCE_RUN_ID_AMD" =~ ^[1-9][0-9]*$ ]] || fail "invalid amd run ID"
+          [[ "$SOURCE_RUN_ID_ARM" =~ ^[1-9][0-9]*$ ]] || fail "invalid arm run ID"
+          [[ "$SOURCE_RUN_ATTEMPT_AMD" =~ ^[1-9][0-9]*$ ]] || fail "invalid amd run attempt"
+          [[ "$SOURCE_RUN_ATTEMPT_ARM" =~ ^[1-9][0-9]*$ ]] || fail "invalid arm run attempt"
+
+          CHECKOUT_SHA=$(git rev-parse HEAD)
+          [[ "$SOURCE_SHA_AMD" = "$SOURCE_SHA_ARM" ]] || fail "producer checkout SHAs differ"
+          [[ "$SOURCE_SHA_AMD" = "$GITHUB_SHA" && "$SOURCE_SHA_ARM" = "$GITHUB_SHA" ]] || fail "producer checkout SHA differs from workflow SHA"
+          [[ "$SOURCE_SHA_AMD" = "$CHECKOUT_SHA" ]] || fail "producer checkout SHA differs from combiner checkout"
+          [[ "$SOURCE_RUN_ID_AMD" = "$SOURCE_RUN_ID_ARM" && "$SOURCE_RUN_ID_AMD" = "$GITHUB_RUN_ID" ]] || fail "producer run IDs differ or are stale"
+          [[ "$DIGEST_AMD" != "$DIGEST_ARM" ]] || fail "producer digests are duplicate"
+          [[ "$SOURCE_RUN_ATTEMPT_AMD" = "$SOURCE_RUN_ATTEMPT_ARM" ]] || fail "producer run attempts differ or are stale; Re-run all jobs"
+          [[ "$SOURCE_RUN_ATTEMPT_AMD" = "$GITHUB_RUN_ATTEMPT" ]] || fail "producer run attempt is stale; Re-run all jobs"
+
+          SOURCE_AMD="${IMAGE_NAME}@${DIGEST_AMD}"
+          SOURCE_ARM="${IMAGE_NAME}@${DIGEST_ARM}"
+          SOURCES=("$SOURCE_AMD" "$SOURCE_ARM")
+          publish_index() {
+            local destination="$1"
+            docker buildx imagetools create --tag "$destination" "${SOURCES[@]}"
+          }
+
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             VERSION=$(node -p "require('./apps/dokploy/package.json').version")
             TAG="latest"
-
-            docker buildx imagetools create -t ${IMAGE_NAME}:${TAG} \
-              ${IMAGE_NAME}:${TAG}-amd64 \
-              ${IMAGE_NAME}:${TAG}-arm64
-
-            docker buildx imagetools create -t ${IMAGE_NAME}:${VERSION} \
-              ${IMAGE_NAME}:${TAG}-amd64 \
-              ${IMAGE_NAME}:${TAG}-arm64
+            publish_index "${IMAGE_NAME}:${TAG}"
+            publish_index "${IMAGE_NAME}:${VERSION}"
 
           elif [ "$GITHUB_REF" = "refs/heads/canary" ]; then
             TAG="canary"
-            docker buildx imagetools create -t ${IMAGE_NAME}:${TAG} \
-              ${IMAGE_NAME}:${TAG}-amd64 \
-              ${IMAGE_NAME}:${TAG}-arm64
+            publish_index "${IMAGE_NAME}:${TAG}"
 
           else
             TAG="feature"
-            docker buildx imagetools create -t ${IMAGE_NAME}:${TAG} \
-              ${IMAGE_NAME}:${TAG}-amd64 \
-              ${IMAGE_NAME}:${TAG}-arm64
+            publish_index "${IMAGE_NAME}:${TAG}"
           fi
+        shell: bash
+
 
   generate-release:
     needs: [combine-manifests]
