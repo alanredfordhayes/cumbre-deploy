@@ -1,13 +1,13 @@
 # Dokploy on TanStack Start
 
-The Dokploy UI as native TanStack Start routes. Every page of `apps/dokploy/pages` has its own route file in `src/routes`. The UI (`src/components`, `src/hooks`, `src/lib`, `src/utils`) is a copy of `apps/dokploy`'s, migrated to TanStack Router (`Link`, `useNavigate`, `useParams`, `useSearch`), and is imported with `~/*`. The API, database and auth code still come from `apps/dokploy` (`@/*`) and `packages/server`.
+This is the main Dokploy application built by the self-hosted and Cloud images. TanStack Start renders routes in `src/routes`; a custom Node HTTP server handles auth, tRPC, public REST, webhooks, and WebSockets. See the [runtime map](../../docs/design/runtime-architecture.md) for workspace and deployment boundaries.
 
 ## Commands
 
 ```bash
 pnpm dev     # API, websockets and the UI with HMR on http://localhost:3000
 pnpm build   # vite build (dist/) + esbuild server (dist-server/)
-pnpm start   # migrations + single production process on :3000
+pnpm start   # run migrations, then launch the production server on port 3000 by default
 ```
 
 ## How it works
@@ -20,17 +20,16 @@ pnpm start   # migrations + single production process on :3000
 - Titles come from each route's `head()`. `pageTitle()` appends the whitelabel app name.
 - Route files never import server code. Server-only logic is reached through tRPC. The public pages are server-rendered. The API and the SSR handler share a process, so SSR calls the tRPC router directly (`globalThis.__DOKPLOY_SSR_API`, set by `server/server.ts`).
 - Search params a page reads must be declared in its route's `validateSearch`. TanStack parses them as JSON, so `?success=true` arrives as a boolean, not a string.
-- While both apps exist, a UI change made in `apps/dokploy` has to be copied here too.
-- `server/server.ts` is the Next-free HTTP server. It runs the `pages/api` handlers (`server/api-routes.ts`), the websockets, the crons and the deployment worker, plus the Start handler in production.
+- [`server/server.ts`](server/server.ts) dispatches the handlers in `server/routes`, registers WebSockets, and renders the UI outside headless mode. Production non-Cloud mode also initializes schedules and volume backup jobs.
 
 ## Notes
 
 - Dev and production are a single process on :3000. In dev, `server/server.ts` runs Vite in middleware mode for the UI and HMR.
-- The root `Dockerfile` builds the production image: `docker build .`. Only the API server's externals (`dependencies` in `package.json`) are installed; everything else is bundled.
+- See the [deployment guide](../../docs/deployment/setup-and-release.md) for production startup and verification. A successful HTTP health check does not prove migrations succeeded.
 
 ## Headless
 
-`DOKPLOY_HEADLESS=true` serves only the API (`/api/*`: tRPC, OpenAPI REST, auth, webhooks) and the websockets; any other path returns 404 and the UI is never loaded. Create the first admin through the API, the same call `/register` makes:
+`DOKPLOY_HEADLESS=true` disables the web UI without disabling API or applicable WebSocket endpoints. Keep the service on a restricted network while creating the first owner. From that network, use the same API call as `/register`:
 
 ```bash
 curl -X POST http://localhost:3000/api/auth/sign-up/email \

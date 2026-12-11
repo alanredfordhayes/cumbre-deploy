@@ -1,29 +1,39 @@
-<div align="center">
-  <a href="https://dokploy.com">
-    <img src=".github/sponsors/logo.png" alt="Dokploy - Open Source Alternative to Vercel, Heroku and Netlify." width="100%"  />
-  </a>
-  </br>
-  </br>
-  <p>Join us on Discord for help, feedback, and discussions!</p>
-  <a href="https://discord.gg/2tBnJ3jDJc">
-    <img src="https://discordapp.com/api/guilds/1234073262418563112/widget.png?style=banner2" alt="Discord Shield"/>
-  </a>
-</div>
-<br />
+# Dokploy
 
+[![Dokploy logo](.github/sponsors/logo.png)](https://dokploy.com)
 
-Dokploy is a free, self-hostable Platform as a Service (PaaS) that simplifies the deployment and management of applications, databases, and servers, for your team and for your AI agents.
+**Deploy applications and databases on infrastructure you control.**
 
-## ✨ Features
+Dokploy is a self-hostable platform as a service for developers, operations teams, and AI agents. Manage applications, databases, and servers from a dashboard, CLI, or API.
 
-Dokploy includes multiple features to make your life easier.
+## Table of Contents
+
+- [About](#about)
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Architecture](#architecture)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Configuration](#configuration)
+- [Security](#security)
+- [How to Contribute?](#how-to-contribute)
+- [What's Next?](#whats-next)
+- [License](#license)
+- [Acknowledgements](#acknowledgements)
+- [Author](#author)
+
+## About
+
+Dokploy gives teams a consistent way to move code or container images into running services without building their own deployment platform. It brings builds, routing, database management, and day-to-day operations together while letting teams choose where workloads run. [Dokploy Cloud](https://app.dokploy.com) is available if you don't want to manage the platform yourself.
+
+## Features
 
 - **Applications**: Deploy any type of application (Node.js, PHP, Python, Go, Ruby, etc.) using Nixpacks, Railpack, Heroku or Paketo Buildpacks, a Dockerfile, or as a static site.
-- **Git & Image Sources**: Deploy from GitHub, GitLab, Bitbucket, Gitea, any Git repository, a Docker image, or a drag-and-drop upload, with automatic deploys on push.
+- **Git & Image Sources**: Deploy from GitHub, GitLab, Bitbucket, Gitea, a Git repository, a Docker image, or an upload. Configure automatic deploys on push where supported.
 - **Preview Deployments**: Get an isolated preview deployment for every GitHub pull request.
-- **Rollbacks**: Roll back an application to a previous deployment in one click.
+- **Rollbacks**: Redeploy a retained application image and its saved configuration when a rollback registry is configured. This does not restore databases or volumes.
 - **Databases**: Create and manage databases with support for PostgreSQL, MySQL, MariaDB, MongoDB, Redis, and libSQL.
-- **Backups**: Schedule backups of databases, Docker volumes, and Dokploy itself to S3-compatible destinations, with optional encryption and restore.
+- **Backups**: Schedule backups of databases, Docker volumes, and Dokploy itself to S3-compatible storage. Encrypted restores require the original destination key; stop services using a volume before restoring it.
 - **Docker Compose**: Native support for Docker Compose and Docker Swarm stacks to manage complex applications.
 - **Templates**: Deploy open-source templates (Plausible, Pocketbase, Calcom, etc.) with a single click +700 Templates.
 - **AI Assistant**: Describe what you want to run and get a ready-to-deploy setup, or let AI analyze your logs, using your own AI provider.
@@ -35,46 +45,102 @@ Dokploy includes multiple features to make your life easier.
 - **Patches**: Modify files in your repository at build time without touching the source.
 - **Schedules**: Run cron jobs inside your applications, compose services, or directly on your servers.
 - **Real-time Monitoring**: Monitor CPU, memory, storage, and network usage for every resource, plus Traefik request logs.
-- **Logs & Metrics**: Ship container logs and host/container metrics to Grafana (Loki, Prometheus/Mimir), Datadog, New Relic, InfluxDB, VictoriaMetrics, Better Stack, Elasticsearch/OpenSearch, Splunk, or AWS CloudWatch, tagged by project/environment/application.
-- **Docker Management**: Manage containers, images, and volumes, browse their files, and open a web terminal into any container.
+- **Logs & Metrics**: Export container logs and host/container metrics to configured providers such as Grafana, Datadog, New Relic, or AWS CloudWatch. Choose destinations per target.
+- **Docker Management**: Manage containers, images, and volumes and, with the required permissions, open interactive container terminals.
 - **Notifications**: Get notified about deployments, backups, and server events via Slack, Discord, Telegram, Email, Resend, Gotify, Ntfy, Pushover, Mattermost, Microsoft Teams, Lark, or a custom webhook.
 - **Multi Server**: Deploy to remote servers, offload builds to dedicated build servers, move services between servers, and harden them with Fail2ban and SSH settings.
 - **Multi Node & High Availability**: Scale applications across multiple nodes using Docker Swarm and run stateless apps with high availability.
 - **Sandboxes**: Launch ephemeral, isolated containers on demand through the API.
 - **Built for AI Agents**: Let agents like Claude, Cursor, or Codex deploy and operate your infrastructure through the official [MCP server](https://github.com/Dokploy/mcp), which exposes the Dokploy API as tools.
-- **CLI/API/SDK**: Manage everything from the [CLI](https://github.com/Dokploy/cli), the REST API (with OpenAPI docs and API keys), or the [TypeScript SDK](https://github.com/Dokploy/sdk), or run Dokploy headless with `DOKPLOY_HEADLESS=true` to serve only the API.
+- **CLI/API/SDK**: Use the [CLI](https://github.com/Dokploy/cli), [REST API](openapi.json), or [TypeScript SDK](https://github.com/Dokploy/sdk). Set `DOKPLOY_HEADLESS=true` to disable the web UI without disabling API or WebSocket handlers.
 - **Users & Permissions**: Invite your team to organizations with owner, admin, and member roles, plus custom roles (Enterprise).
 - **Authentication**: Secure accounts with 2FA and passkeys, plus SSO (OIDC/SAML), SCIM provisioning, and SSO-protected services via forward auth (Enterprise).
 - **Audit Logs & Whitelabeling**: Track every action in your organization and brand Dokploy as your own (Enterprise).
 - **Self-Hosted**: Self-host Dokploy on your VPS.
 
-## 🚀 Getting Started
+## Tech Stack
 
-To get started, run the following command on a VPS:
+- **Main application:** [TypeScript](https://www.typescriptlang.org/docs/), [React](https://react.dev/), [TanStack Start](https://tanstack.com/start/latest), [Vite](https://vite.dev/), and [tRPC](https://trpc.io/docs) on a custom Node HTTP server. [Next.js](https://nextjs.org/docs) is used by a separate workspace app, not the published Dokploy images.
+- **Control-plane data:** [PostgreSQL](https://www.postgresql.org/docs/) and [Drizzle ORM](https://orm.drizzle.team/docs/overview).
+- **Workloads and ingress:** [Docker](https://docs.docker.com/), [Docker Swarm](https://docs.docker.com/engine/swarm/), and [Traefik](https://doc.traefik.io/traefik/).
+- **Monitoring and development:** [Go](https://go.dev/doc/) for the monitoring service; [Node.js](https://nodejs.org/en/docs), [pnpm](https://pnpm.io/), and [Biome](https://biomejs.dev/) for the JavaScript workspace.
 
-Want to skip the installation process? [Try the Dokploy Cloud](https://app.dokploy.com).
+## Architecture
+
+Both the self-hosted and cloud images build `apps/dokploy`. Its Node server serves the dashboard, tRPC, and public OpenAPI REST routes. In a standard self-hosted install, this process also runs the in-memory deployment queue and schedules. Deployments build or pull an image and start workloads through Docker; Traefik handles ingress and PostgreSQL stores platform state.
+
+Cloud deployments can delegate to an internal Inngest service and a separate Redis-backed scheduler. The Go collector is an optional service for historical metrics, not a prerequisite for the self-hosted app. See the [runtime and deployment map](docs/design/runtime-architecture.md).
+
+## Project Structure
+
+```text
+apps/
+  dokploy/       Main application: dashboard, HTTP server, and public API
+  dokploy-next/  Separate Next.js app; not the image build target
+  api/           Internal cloud deployment service (Inngest)
+  monitoring/    Optional Go metrics collector
+  schedules/     Internal cloud scheduler (BullMQ and Redis)
+packages/
+  server/        Shared server library
+docs/
+  project/       Planning, decisions, and roadmap
+scripts/         Repository scripts
+.github/
+  workflows/     CI and release workflows
+```
+
+## Getting Started
+
+**Self-host:** Review the [installation documentation](https://docs.dokploy.com) for supported hosts and networking. For production, start from a [published stable release](https://github.com/Dokploy/dokploy/releases) and record the version or image digest. The quick installer below is not version-pinned; review it before running it on a VPS you administer.
 
 ```bash
 curl -sSL https://dokploy.com/install.sh | bash
 ```
 
-For detailed documentation, visit [docs.dokploy.com](https://docs.dokploy.com).
+For a walkthrough, watch the [installation video](https://youtu.be/mznYKPvhcfw).
 
+**Local development:** From the repository root, use the versions pinned in [`.nvmrc`](.nvmrc) and [`package.json`](package.json), with a running [Docker daemon](GUIDES.md#docker). Use a disposable Docker host or VM: setup changes Docker Swarm and networking, configures Traefik, starts PostgreSQL, and runs migrations. Verify the selected Docker context and database target before setup.
 
-[Github Sponsors](https://github.com/sponsors/Siumauricio)
+```bash
+pnpm install --frozen-lockfile
+cp -n apps/dokploy/.env.example apps/dokploy/.env
+pnpm run server:script
+pnpm run dokploy:setup
+pnpm run dokploy:dev
+```
 
-### Contributors 🤝
+Open [http://localhost:3000](http://localhost:3000).
 
-<a href="https://github.com/dokploy/dokploy/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=dokploy/dokploy" alt="Contributors" />
-</a>
+## Configuration
 
-## 📺 Video Tutorial
+- **Local development:** Start with the [development environment template](apps/dokploy/.env.example). It defines `DATABASE_URL`, `PORT`, and `NODE_ENV`. The HTTP server binds to `0.0.0.0:3000` by default; use `HOST` and `PORT` to change that.
+- **Production:** The [production environment template](apps/dokploy/.env.production.example) is not a complete deployment configuration. Configure database and authentication secrets at runtime using the [security guide](docs/security/README.md#management-plane-and-secrets).
+- **Headless mode:** Set `DOKPLOY_HEADLESS=true` to disable the dashboard in the main server. This is not a network or authorization boundary; REST and WebSocket handlers remain available.
 
-<a href="https://youtu.be/mznYKPvhcfw">
-  <img src="https://dokploy.com/banner.png" alt="Watch the video" width="400"/>
-</a>
+Keep real credentials out of version control. Configuration and rollout notes belong in [deployment documentation](docs/deployment/README.md).
 
-## 🤝 Contributing
+## Security
 
-Check out the [Contributing Guide](CONTRIBUTING.md) for more information.
+Complete first-owner setup on a restricted network. For regular use, serve the management plane over HTTPS and block direct access to the panel port when using a proxy. Docker socket access and terminal permissions are privileged; service-scoped read access can include an interactive shell. Keep API keys, provisioning credentials, and token-bearing webhook URLs out of logs. Report vulnerabilities privately through the [security policy](SECURITY.md).
+
+## How to Contribute?
+
+Read the [contribution guide](CONTRIBUTING.md) and discuss substantial proposals in [GitHub Issues](https://github.com/dokploy/dokploy/issues) before starting. Target `canary` for pull requests, use [Conventional Commits](https://www.conventionalcommits.org/), run the relevant tests locally, and update affected docs. Use the [Discord community](https://discord.gg/2tBnJ3jDJc) for help and discussion, and keep feedback respectful and focused on the work.
+
+Pull-request CI runs build, default tests, and type checking. Use `pnpm test --run` for the default Vitest suite and `pnpm test:real` for the Docker/Git/builder integration suite in a disposable environment. The upgrade workflow is manual; a passing pull-request check does not establish upgrade or restore readiness.
+
+## What's Next?
+
+See the [application audit](docs/audits/2026-12-08-application-audit.md) for verified source findings, check results, and runtime follow-ups. The [roadmap](docs/project/roadmap.md), [execution plan](docs/project/plan.md), [issue log](docs/project/issue.md), and [risk register](docs/project/risk.md) track project work, not release promises.
+
+## License
+
+The repository is licensed under the [Apache License 2.0](LICENSE.MD), except for content under a `/proprietary` directory, if present, which is governed by the [Dokploy Source Available License](LICENSE_PROPRIETARY.md).
+
+## Acknowledgements
+
+Thanks to the [Dokploy contributors](https://github.com/dokploy/dokploy/graphs/contributors), [GitHub Sponsors](https://github.com/sponsors/Siumauricio), and the Docker and Traefik communities.
+
+## Author
+
+Maintained by Dokploy Technology, Inc. See the [Dokploy website](https://dokploy.com), the [Dokploy GitHub organization](https://github.com/Dokploy), or contact [contact@dokploy.com](mailto:contact@dokploy.com).

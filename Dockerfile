@@ -1,5 +1,5 @@
-# syntax=docker/dockerfile:1
-FROM node:24.22.1-bookworm-slim AS base
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+FROM node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@10.34.9 --activate
@@ -39,16 +39,17 @@ RUN install -m 0755 -d /etc/apt/keyrings \
     && curl https://rclone.org/install.sh | bash
 
 ARG NIXPACKS_VERSION=1.41.0
-RUN curl -sSL https://nixpacks.com/install.sh -o install.sh \
-    && chmod +x install.sh \
-    && ./install.sh \
-    && rm install.sh \
-    && pnpm install -g tsx
+ARG TARGETPLATFORM
+RUN --mount=type=bind,source=scripts/install-nixpacks.mjs,target=/tmp/install-nixpacks.mjs,readonly \
+    --mount=type=bind,source=scripts/nixpacks-v1.41.0.manifest,target=/tmp/nixpacks-v1.41.0.manifest,readonly \
+    --mount=type=bind,source=scripts/nixpacks-v1.41.0.LICENSE,target=/tmp/nixpacks-v1.41.0.LICENSE,readonly \
+    env -u NODE_DEBUG node /tmp/install-nixpacks.mjs "$NIXPACKS_VERSION" "$TARGETPLATFORM"
 
 ARG RAILPACK_VERSION=0.15.4
-RUN curl -sSL https://railpack.com/install.sh | bash
+RUN --mount=type=bind,source=scripts/install-railpack.sh,target=/tmp/install-railpack.sh,readonly \
+    /bin/sh /tmp/install-railpack.sh "$RAILPACK_VERSION"
 
-COPY --from=buildpacksio/pack:0.40.11 /usr/local/bin/pack /usr/local/bin/pack
+COPY --from=buildpacksio/pack:0.40.11@sha256:02dcad901ec15b55456723f8d04415911d32b7be475fc8252f3d0eec33a50e2a /usr/local/bin/pack /usr/local/bin/pack
 
 COPY --from=build /prod/app/node_modules ./node_modules
 COPY --from=build /prod/app/package.json ./package.json
